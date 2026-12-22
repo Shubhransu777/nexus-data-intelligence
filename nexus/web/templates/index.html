@@ -34,6 +34,15 @@
 
       <button id="btnOpenIngest" class="btn btn-primary">+ Ingest</button>
 
+      <div id="authArea" class="auth-area">
+        <button id="btnOpenAuth" class="btn btn-secondary hidden">Sign In</button>
+        <div id="userChip" class="user-chip hidden">
+          <span class="cloud-dot" title="Synced to Supabase Postgres (RLS)"></span>
+          <span id="userEmail" class="user-email"></span>
+          <button id="btnSignOut" class="btn-tiny" title="Sign out">⏻</button>
+        </div>
+      </div>
+
       <div class="menu-wrap">
         <button id="btnMenu" class="btn btn-icon" title="More actions">⋯</button>
         <div id="actionMenu" class="dropdown-menu hidden">
@@ -253,9 +262,42 @@
     </div>
   </div>
 
+  <!-- Auth Modal (Supabase Sign-In / Sign-Up) -->
+  <div id="authModal" class="modal-backdrop hidden">
+    <div class="modal-card" style="width:min(410px,92vw);">
+      <div class="modal-head">
+        <div>
+          <h3>Private Supabase Workspace</h3>
+          <p class="sub-sm">Sign in to upload files, merge entities, and persist your graph in Postgres with Row-Level Security.</p>
+        </div>
+        <button id="btnCloseAuth" class="btn-tiny">✕</button>
+      </div>
+      <div class="mode-switch" style="margin-bottom:14px;">
+        <button id="tabSignIn" class="mode-btn active" style="flex:1;" type="button">Sign In</button>
+        <button id="tabSignUp" class="mode-btn" style="flex:1;" type="button">Create Account</button>
+      </div>
+      <form id="authForm" style="display:flex;flex-direction:column;gap:10px;">
+        <div>
+          <label class="field-lbl">Email</label>
+          <input id="authEmail" class="input" type="email" required placeholder="analyst@company.com" autocomplete="email" />
+        </div>
+        <div>
+          <label class="field-lbl">Password</label>
+          <input id="authPassword" class="input" type="password" required minlength="6" placeholder="At least 6 characters" autocomplete="current-password" />
+        </div>
+        <div id="authMsg" class="auth-msg hidden"></div>
+        <button id="btnAuthSubmit" class="btn btn-primary" type="submit" style="height:36px;margin-top:4px;">Sign In</button>
+      </form>
+      <div class="sub-sm" style="margin-top:12px;text-align:center;">Guests can keep exploring the read-only Golden Pack demo anytime.</div>
+    </div>
+  </div>
+
   <div id="toast" class="toast hidden"></div>
 
-  <script>window.NEXUS_ONTOLOGY = {{ ontology | tojson }};</script>
+  <script>
+    window.NEXUS_ONTOLOGY = {{ ontology | tojson }};
+    window.NEXUS_SUPABASE_ENABLED = {{ supabase_enabled | tojson }};
+  </script>
   <script src="/static/app.js"></script>
 </body>
 </html>

@@ -21,6 +21,9 @@ class NexusConfig:
     neo4j_user: str | None = None
     neo4j_password: str | None = None
     postgres_dsn: str | None = None
+    # Supabase (Database + Auth via publishable key & user JWT — zero service_role required!)
+    supabase_url: str | None = None
+    supabase_publishable_key: str | None = None
 
     @classmethod
     def from_env(cls, root: Path | None = None) -> "NexusConfig":
@@ -39,7 +42,17 @@ class NexusConfig:
             neo4j_user=os.getenv("NEO4J_USER"),
             neo4j_password=os.getenv("NEO4J_PASSWORD"),
             postgres_dsn=os.getenv("POSTGRES_DSN"),
+            supabase_url=os.getenv("SUPABASE_URL") or os.getenv("NEXT_PUBLIC_SUPABASE_URL"),
+            supabase_publishable_key=(
+                os.getenv("SUPABASE_PUBLISHABLE_KEY")
+                or os.getenv("SUPABASE_ANON_KEY")
+                or os.getenv("NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY")
+            ),
         )
+
+    @property
+    def supabase_enabled(self) -> bool:
+        return bool(self.supabase_url and self.supabase_publishable_key)
 
     def ensure_dirs(self) -> None:
         self.bronze_dir.mkdir(parents=True, exist_ok=True)

@@ -57,10 +57,109 @@
     const res = await fetch(url, opts);
     if (!res.ok) {
       let msg = `HTTP ${res.status}`;
-      try { const j = await res.json(); msg = j.error || msg; } catch {}
+      let authReq = false;
+      try { const j = await res.json(); msg = j.error || msg; authReq = !!j.auth_required; } catch {}
+      if (authReq || res.status === 401) {
+        openAuthModal(msg);
+      }
       throw new Error(msg);
     }
     return res.json();
+  }
+
+  // ---- Supabase Auth & Demo Mode ----
+  let authMode = "signin";
+  const authModal = $("authModal");
+  function openAuthModal(notice) {
+    authModal.classList.remove("hidden");
+    const msg = $("authMsg");
+    if (notice) { msg.textContent = notice; msg.className = "auth-msg"; msg.classList.remove("hidden"); }
+    else msg.classList.add("hidden");
+  }
+  function closeAuthModal() { authModal.classList.add("hidden"); }
+  $("btnOpenAuth").addEventListener("click", () => openAuthModal());
+  $("btnCloseAuth").addEventListener("click", closeAuthModal);
+  authModal.addEventListener("click", (e) => { if (e.target === authModal) closeAuthModal(); });
+
+  $("tabSignIn").addEventListener("click", () => {
+    authMode = "signin";
+    $("tabSignIn").classList.add("active"); $("tabSignUp").classList.remove("active");
+    $("btnAuthSubmit").textContent = "Sign In";
+    $("authMsg").classList.add("hidden");
+  });
+  $("tabSignUp").addEventListener("click", () => {
+    authMode = "signup";
+    $("tabSignUp").classList.add("active"); $("tabSignIn").classList.remove("active");
+    $("btnAuthSubmit").textContent = "Create Account";
+    $("authMsg").classList.add("hidden");
+  });
+
+  $("authForm").addEventListener("submit", async (e) => {
+    e.preventDefault();
+    const email = $("authEmail").value.trim();
+    const password = $("authPassword").value;
+    const msg = $("authMsg");
+    const btn = $("btnAuthSubmit");
+    btn.disabled = true; btn.textContent = "Working…";
+    try {
+      const endpoint = authMode === "signin" ? "/api/auth/signin" : "/api/auth/signup";
+      const r = await fetch(endpoint, {
+        method: "POST", headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ email, password }),
+      });
+      const data = await r.json();
+      if (!r.ok) {
+        msg.textContent = data.error || "Authentication failed.";
+        msg.className = "auth-msg"; msg.classList.remove("hidden");
+        return;
+      }
+      if (data.confirmation_required) {
+        msg.textContent = data.message || "Check your email to confirm, then sign in.";
+        msg.className = "auth-msg ok"; msg.classList.remove("hidden");
+        return;
+      }
+      closeAuthModal();
+      await loadAuthSession();
+      state.centerId = null;
+      await refreshAll();
+      fitView();
+      toast(`Signed in as ${data.user.email} — private Supabase workspace ready!`);
+    } catch (err) {
+      msg.textContent = err.message;
+      msg.className = "auth-msg"; msg.classList.remove("hidden");
+    } finally {
+      btn.disabled = false;
+      btn.textContent = authMode === "signin" ? "Sign In" : "Create Account";
+    }
+  });
+
+  $("btnSignOut").addEventListener("click", async () => {
+    await fetch("/api/auth/signout", { method: "POST" });
+    await loadAuthSession();
+    state.centerId = null;
+    await refreshAll();
+    fitView();
+    toast("Signed out — viewing public Demo Mode.");
+  });
+
+  async function loadAuthSession() {
+    try {
+      const s = await (await fetch("/api/auth/session")).json();
+      if (!s.enabled) {
+        $("btnOpenAuth").classList.add("hidden");
+        $("userChip").classList.add("hidden");
+        return;
+      }
+      if (s.authenticated && s.user) {
+        $("btnOpenAuth").classList.add("hidden");
+        $("userChip").classList.remove("hidden");
+        $("userEmail").textContent = s.user.email || "Signed In";
+      } else {
+        $("btnOpenAuth").classList.remove("hidden");
+        $("btnOpenAuth").textContent = "Sign In (Demo Mode)";
+        $("userChip").classList.add("hidden");
+      }
+    } catch {}
   }
 
   // ---- View Switching ----
@@ -847,6 +946,7 @@
   }, { passive: false });
 
   resizeCanvas();
+  loadAuthSession();
   refreshAll();
   loop();
 })();

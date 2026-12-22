@@ -429,6 +429,21 @@ input[type="range"] { width: 100%; accent-color: var(--accent); cursor: pointer;
 .hidden { display: none !important; }
 .muted-sm { font-size: 11px; color: var(--muted); font-family: var(--mono); }
 
+/* Supabase Auth UI */
+.auth-area { display: flex; align-items: center; }
+.user-chip {
+  display: inline-flex; align-items: center; gap: 7px;
+  height: 32px; padding: 0 8px 0 10px;
+  border-radius: 999px;
+  background: rgba(34, 197, 94, 0.1);
+  border: 1px solid rgba(34, 197, 94, 0.32);
+  font-size: 11.5px; color: #e2e8f0;
+}
+.cloud-dot { width: 7px; height: 7px; border-radius: 50%; background: #22c55e; box-shadow: 0 0 8px rgba(34,197,94,0.8); }
+.user-email { max-width: 140px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-family: var(--mono); font-size: 10.5px; }
+.auth-msg { font-size: 11.5px; padding: 8px 10px; border-radius: 7px; background: rgba(244, 63, 94, 0.14); color: #fb7185; border: 1px solid rgba(244, 63, 94, 0.3); }
+.auth-msg.ok { background: rgba(34, 197, 94, 0.14); color: #4ade80; border-color: rgba(34, 197, 94, 0.3); }
+
 @media (max-width: 1024px) {
   .graph-layout.active { grid-template-columns: 0 1fr 300px; }
   .review-grid, .kpi-row { grid-template-columns: 1fr; }
