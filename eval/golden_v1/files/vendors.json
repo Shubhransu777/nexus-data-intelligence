@@ -1,0 +1,29 @@
+{
+  "source": "vendor_registry_q2",
+  "records": [
+    {
+      "org_name": "Acme Logistics Corp",
+      "tax_id": "94-3829104",
+      "domain": "acmelogistics.io",
+      "phone": "+1 415 555 0199",
+      "hq": {
+        "city": "San Francisco",
+        "lat": 37.7749,
+        "lon": -122.4194
+      },
+      "status": "Under Review"
+    },
+    {
+      "org_name": "Helios Offshore Holdings Ltd",
+      "tax_id": "88-7712049",
+      "iban": "CY17002001280000001200527600",
+      "domain": "helios-offshore.biz",
+      "hq": {
+        "city": "Limassol",
+        "lat": 34.7071,
+        "lon": 33.0226
+      },
+      "status": "Flagged"
+    }
+  ]
+}

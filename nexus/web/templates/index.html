@@ -1,0 +1,210 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>NEXUS — Data Intelligence Engine</title>
+  <link rel="stylesheet" href="/static/styles.css" />
+</head>
+<body>
+  <header class="topbar">
+    <div class="brand">
+      <div class="brand-mark">N</div>
+      <div>
+        <div class="brand-title">NEXUS</div>
+        <div class="brand-sub">ONTOLOGY &amp; GRAPH INTELLIGENCE</div>
+      </div>
+    </div>
+
+    <div class="kpi-strip" id="kpiStrip">
+      <div class="kpi"><span id="kpiDocs">0</span><label>DOCS</label></div>
+      <div class="kpi"><span id="kpiEntities">0</span><label>ENTITIES</label></div>
+      <div class="kpi"><span id="kpiEdges">0</span><label>LINKS</label></div>
+      <div class="kpi accent"><span id="kpiBridges">0</span><label>BRIDGES</label></div>
+      <div class="kpi ok"><span id="kpiProv">100%</span><label>PROVENANCE</label></div>
+    </div>
+
+    <div class="topbar-actions">
+      <button id="btnLoadGolden" class="btn btn-primary" title="Load multi-format golden investigation pack">
+        Load Golden Pack
+      </button>
+      <label class="btn btn-secondary" for="quickFileInput">Upload Files</label>
+      <input id="quickFileInput" type="file" multiple hidden />
+      <div class="btn-group">
+        <a class="btn btn-ghost" href="/api/export/graphml" title="Export GraphML">GraphML</a>
+        <a class="btn btn-ghost" href="/api/export/json" title="Export JSON">JSON</a>
+      </div>
+      <button id="btnReset" class="btn btn-danger-ghost" title="Clear workspace">Reset</button>
+    </div>
+  </header>
+
+  <main class="shell">
+    <!-- Left Rail -->
+    <aside class="sidebar">
+      <div class="tabs">
+        <button class="tab active" data-side-tab="explore">Filters</button>
+        <button class="tab" data-side-tab="search">Search</button>
+        <button class="tab" data-side-tab="ingest">Ingest</button>
+      </div>
+
+      <!-- Explore / Filter Tab -->
+      <section class="side-pane active" id="side-explore">
+        <div class="panel-section">
+          <div class="section-head">
+            <span>OBJECT TYPES</span>
+            <button id="btnAllTypes" class="link-btn">All</button>
+          </div>
+          <div id="typeFilters" class="chip-list"></div>
+        </div>
+
+        <div class="panel-section">
+          <div class="section-head"><span>DISCOVERY &amp; CONFIDENCE</span></div>
+          <label class="field-label">Min Confidence: <strong id="confVal">0.00</strong></label>
+          <input id="confSlider" type="range" min="0" max="1" step="0.05" value="0" />
+          <label class="field-label" style="margin-top:10px;">Source Document</label>
+          <select id="docFilter" class="select">
+            <option value="">All Documents</option>
+          </select>
+        </div>
+
+        <div class="panel-section">
+          <div class="section-head"><span>SHORTEST PATH</span></div>
+          <div class="path-box">
+            <div class="path-row">
+              <span class="badge-a">A</span>
+              <span id="pathFromLabel" class="path-name">Click node → Set A</span>
+            </div>
+            <div class="path-row">
+              <span class="badge-b">B</span>
+              <span id="pathToLabel" class="path-name">Click node → Set B</span>
+            </div>
+            <div class="path-actions">
+              <button id="btnFindPath" class="btn btn-primary btn-sm">Find Path</button>
+              <button id="btnClearPath" class="btn btn-ghost btn-sm">Clear</button>
+            </div>
+            <div id="pathResult" class="path-result"></div>
+          </div>
+        </div>
+
+        <div class="panel-section">
+          <div class="section-head"><span>TOP CONNECTED HUBS</span></div>
+          <div id="topHubs" class="hub-list"></div>
+        </div>
+
+        <div class="panel-section legend">
+          <div class="section-head"><span>EDGE LEGEND</span></div>
+          <div class="legend-row"><span class="line-solid"></span> Explicit / Structural</div>
+          <div class="legend-row"><span class="line-dashed"></span> Shared Identifier Pivot</div>
+          <div class="legend-row"><span class="line-dotted"></span> Unstructured Text Mention</div>
+          <div class="legend-row"><span class="ring-bridge"></span> Multi-File Bridge Entity</div>
+        </div>
+      </section>
+
+      <!-- Search Tab -->
+      <section class="side-pane" id="side-search">
+        <div class="panel-section">
+          <div class="search-row">
+            <input id="searchInput" class="input" type="text" placeholder="Search entities, phones, IBAN, text..." />
+            <button id="btnSearch" class="btn btn-primary btn-sm">Go</button>
+          </div>
+          <div id="searchMeta" class="muted-sm" style="margin-top:8px;"></div>
+        </div>
+        <div id="searchResults" class="scroll-list"></div>
+      </section>
+
+      <!-- Ingest Tab -->
+      <section class="side-pane" id="side-ingest">
+        <div class="panel-section">
+          <div id="dropZone" class="drop-zone">
+            <div class="drop-title">Drop files to ingest</div>
+            <div class="drop-sub">CSV, TSV, XLSX, JSON, JSONL, PDF, DOCX, TXT, MD</div>
+            <label class="btn btn-secondary btn-sm" for="panelFileInput" style="margin-top:10px;">Browse Files</label>
+            <input id="panelFileInput" type="file" multiple hidden />
+          </div>
+          <label class="field-label" style="margin-top:10px;">Classification Marking</label>
+          <select id="markingSelect" class="select">
+            <option value="INTERNAL">INTERNAL</option>
+            <option value="PUBLIC">PUBLIC</option>
+            <option value="CONFIDENTIAL">CONFIDENTIAL</option>
+            <option value="RESTRICTED,PII">RESTRICTED + PII</option>
+          </select>
+        </div>
+        <div class="panel-section">
+          <div class="section-head"><span>INGESTION LEDGER &amp; DLQ</span></div>
+          <div id="docList" class="scroll-list"></div>
+        </div>
+      </section>
+    </aside>
+
+    <!-- Center Workspace -->
+    <section class="center-stage">
+      <div class="stage-bar">
+        <div class="view-tabs">
+          <button class="tab active" data-main-tab="graph">Graph Canvas</button>
+          <button class="tab" data-main-tab="table">Object Explorer</button>
+        </div>
+        <div class="canvas-tools" id="canvasTools">
+          <button id="btnFullGraph" class="tool-btn" title="Show full graph">Full Graph</button>
+          <button id="btnFitView" class="tool-btn" title="Fit to screen">Fit</button>
+          <button id="btnToggleLabels" class="tool-btn active" title="Toggle labels">Labels</button>
+          <button id="btnTogglePhysics" class="tool-btn active" title="Toggle physics layout">Physics</button>
+          <span id="graphStatus" class="muted-sm"></span>
+        </div>
+      </div>
+
+      <div id="view-graph" class="main-view active">
+        <canvas id="graphCanvas"></canvas>
+        <div id="emptyState" class="empty-state">
+          <div class="empty-card">
+            <h2>No Intelligence Data Loaded</h2>
+            <p>Drop CSV, JSON, XLSX, PDF, DOCX, or TXT files — or load the built-in multi-format Golden Investigation Pack to watch Nexus unify entities and uncover cross-file relationships with 100% source provenance.</p>
+            <div class="empty-actions">
+              <button id="btnEmptyGolden" class="btn btn-primary">Load Golden Investigation Pack</button>
+              <label class="btn btn-secondary" for="quickFileInput">Upload Your Files</label>
+            </div>
+          </div>
+        </div>
+        <div id="tooltip" class="tooltip hidden"></div>
+      </div>
+
+      <div id="view-table" class="main-view">
+        <div class="table-wrap">
+          <table class="data-table">
+            <thead>
+              <tr>
+                <th>Entity</th>
+                <th>Type</th>
+                <th>Links</th>
+                <th>Sources</th>
+                <th>Markings</th>
+                <th>Key Properties</th>
+              </tr>
+            </thead>
+            <tbody id="objectTableBody"></tbody>
+          </table>
+        </div>
+      </div>
+    </section>
+
+    <!-- Right Inspector -->
+    <aside class="inspector">
+      <div class="inspector-head">
+        <span>EVIDENCE INSPECTOR</span>
+        <span id="inspectorKind" class="pill-muted">READY</span>
+      </div>
+      <div id="inspectorBody" class="inspector-body">
+        <div class="inspector-placeholder">
+          Click any <strong>node</strong> or <strong>edge</strong> on the graph (or row in the Object Explorer) to inspect its properties, relationship discovery method, confidence score, and exact verbatim source provenance.
+        </div>
+      </div>
+    </aside>
+  </main>
+
+  <div id="toast" class="toast hidden"></div>
+
+  <script>
+    window.NEXUS_ONTOLOGY = {{ ontology | tojson }};
+  </script>
+  <script src="/static/app.js"></script>
+</body>
+</html>

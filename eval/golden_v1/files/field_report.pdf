@@ -1,0 +1,32 @@
+%PDF-1.4
+1 0 obj << /Type /Catalog /Pages 2 0 R >> endobj
+2 0 obj << /Type /Pages /Kids [3 0 R] /Count 1 >> endobj
+3 0 obj << /Type /Page /Parent 2 0 R /MediaBox [0 0 612 792] /Contents 4 0 R /Resources << /Font << /F1 5 0 R >> >> >> endobj
+4 0 obj << /Length 591 >> stream
+BT
+/F1 11 Tf
+50 750 Td
+15 TL
+(COMPLIANCE FIELD REPORT - CASE 2026-04) Tj
+T* (Date: 2026-04-25 | Lead Reviewer: Internal Audit) Tj
+T* (During invoice reconciliation for INV-4410 and INV-4418, auditors observed) Tj
+T* (that Elena Vance of Acme Logistics LLC coordinated directly with Marcus Sterling.) Tj
+T* (Callback logs confirmed repeated contact via +1 \(415\) 555-0199 from a Singapore) Tj
+T* (office linked to Kestrel Freight Ltd and destination IBAN CY17002001280000001200527600.) Tj
+T* (Additional portal traffic originated from IP 198.51.100.42 referencing helios-offshore.biz.) Tj
+ET
+endstream
+endobj
+5 0 obj << /Type /Font /Subtype /Type1 /BaseFont /Helvetica >> endobj
+xref
+0 6
+0000000000 65535 f 
+0000000009 00000 n 
+0000000058 00000 n 
+0000000115 00000 n 
+0000000241 00000 n 
+0000000883 00000 n 
+trailer << /Size 6 /Root 1 0 R >>
+startxref
+953
+%%EOF

@@ -1,0 +1,3 @@
+{"event_id": "EV-101", "device_id": "SRV-AUTH-07", "ip": "198.51.100.42", "email": "elena.vance@acmelogistics.io", "location": "San Francisco", "timestamp": "2026-04-14T22:18:05Z", "action": "bulk_export"}
+{"event_id": "EV-102", "device_id": "SRV-AUTH-07", "ip": "198.51.100.42", "email": "m.sterling@meridianhold.com", "location": "New York", "timestamp": "2026-04-15T01:04:19Z", "action": "wire_approval"}
+{"event_id": "EV-103", "device_id": "LAPTOP-DN-12", "ip": "203.0.113.19", "email": "d.chen@northstar-sys.io", "location": "Seattle", "timestamp": "2026-04-18T11:45:00Z", "action": "ssh_login"}

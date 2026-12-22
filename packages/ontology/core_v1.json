@@ -1,0 +1,92 @@
+{
+  "version": "1.0",
+  "name": "Nexus Core Ontology",
+  "description": "Universal base object and link types designed to expand across domains.",
+  "object_types": [
+    {
+      "name": "Person",
+      "label": "Person",
+      "color": "#38bdf8",
+      "icon": "user",
+      "description": "Individual human actor or contact.",
+      "strong_id_fields": ["email", "phone", "tax_id", "person_id"]
+    },
+    {
+      "name": "Organization",
+      "label": "Organization",
+      "color": "#a78bfa",
+      "icon": "building",
+      "description": "Company, vendor, agency, or legal entity.",
+      "strong_id_fields": ["registration_no", "tax_id", "domain", "org_id"]
+    },
+    {
+      "name": "Account",
+      "label": "Account",
+      "color": "#f59e0b",
+      "icon": "wallet",
+      "description": "Bank account, IBAN, ledger, or system account.",
+      "strong_id_fields": ["iban", "account_number", "account_id"]
+    },
+    {
+      "name": "Device",
+      "label": "Device",
+      "color": "#fb7185",
+      "icon": "cpu",
+      "description": "Endpoint, server, phone handset, or hardware asset.",
+      "strong_id_fields": ["device_id", "mac", "imei", "serial"]
+    },
+    {
+      "name": "Asset",
+      "label": "Asset",
+      "color": "#2dd4bf",
+      "icon": "package",
+      "description": "Shipment, invoice, contract, vehicle, or physical item.",
+      "strong_id_fields": ["invoice_id", "shipment_id", "asset_id", "contract_id"]
+    },
+    {
+      "name": "Location",
+      "label": "Location",
+      "color": "#4ade80",
+      "icon": "map-pin",
+      "description": "City, address, facility, warehouse, or geographic point.",
+      "strong_id_fields": ["coordinates", "location_id"]
+    },
+    {
+      "name": "Event",
+      "label": "Event",
+      "color": "#f97316",
+      "icon": "activity",
+      "description": "Transaction, communication, meeting, incident, or log event.",
+      "strong_id_fields": ["event_id", "tx_id"]
+    },
+    {
+      "name": "Identifier",
+      "label": "Identifier",
+      "color": "#eab308",
+      "icon": "key",
+      "description": "Shared strong pivot signal (email, phone, IP, domain, IBAN, UUID, hash).",
+      "strong_id_fields": ["normalized_value"]
+    },
+    {
+      "name": "Document",
+      "label": "Document",
+      "color": "#94a3b8",
+      "icon": "file-text",
+      "description": "Source file or artifact ingested into Bronze storage.",
+      "strong_id_fields": ["sha256"]
+    }
+  ],
+  "link_types": [
+    {"name": "HAS_IDENTIFIER", "label": "Has Identifier", "directed": true, "description": "Entity owns or uses an identifier signal."},
+    {"name": "WORKS_FOR", "label": "Works For", "directed": true, "description": "Employment or affiliation."},
+    {"name": "OWNS", "label": "Owns", "directed": true, "description": "Ownership or control of an account/asset/device."},
+    {"name": "TRANSFERRED_TO", "label": "Transferred To", "directed": true, "description": "Financial or asset transfer."},
+    {"name": "PARTICIPATED_IN", "label": "Participated In", "directed": true, "description": "Actor or object involved in an event."},
+    {"name": "LOCATED_AT", "label": "Located At", "directed": true, "description": "Entity or event tied to a location."},
+    {"name": "COMMUNICATED_WITH", "label": "Communicated With", "directed": true, "description": "Message, email, or call relationship."},
+    {"name": "ASSOCIATED_WITH", "label": "Associated With", "directed": false, "description": "Explicit structured association or foreign key."},
+    {"name": "LINKED_VIA_IDENTIFIER", "label": "Shared Identifier", "directed": false, "description": "Two records/entities pivot across the same normalized strong ID."},
+    {"name": "MENTIONED_IN", "label": "Mentioned In", "directed": true, "description": "Entity extracted directly from a source document."},
+    {"name": "RELATED_RECORD", "label": "Related Record", "directed": false, "description": "Parent-child or cross-table reference."}
+  ]
+}

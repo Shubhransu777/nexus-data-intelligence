@@ -1,0 +1,5 @@
+Field Intelligence Note (2026-04-29)
+
+Cross-check indicates both elena.vance@acmelogistics.io and m.sterling@meridianhold.com authenticated from shared gateway 198.51.100.42 within three hours of TX-9001.
+
+Follow up with David Chen at Northstar Systems Corp regarding gateway logs on SRV-AUTH-07 and confirm ownership of Helios Offshore Holdings Ltd (tax ID 88-7712049).

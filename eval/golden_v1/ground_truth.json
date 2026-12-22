@@ -1,0 +1,32 @@
+{
+  "version": "1.0",
+  "formats": [
+    "csv",
+    "xlsx",
+    "json",
+    "jsonl",
+    "pdf",
+    "docx",
+    "txt"
+  ],
+  "expected_bridge_entities": [
+    "Elena Vance",
+    "Marcus Sterling",
+    "Acme Logistics",
+    "Kestrel Freight",
+    "Meridian Holdings",
+    "Helios Offshore Holdings Ltd",
+    "+14155550199",
+    "198.51.100.42",
+    "DE89370400440532013000",
+    "GB82WEST12345698765432",
+    "CY17002001280000001200527600",
+    "INV-4410",
+    "INV-4418"
+  ],
+  "blocked_placeholders": [
+    "n/a",
+    "000-000-0000",
+    "test@test.com"
+  ]
+}
