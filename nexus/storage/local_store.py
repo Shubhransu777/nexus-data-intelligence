@@ -74,6 +74,7 @@ class LocalGraphStore(GraphStore):
                     markings       TEXT NOT NULL DEFAULT '["INTERNAL"]',
                     timestamp      TEXT,
                     geo_json       TEXT,
+                    merged_into    TEXT,
                     created_at     TEXT NOT NULL,
                     updated_at     TEXT NOT NULL,
                     UNIQUE (workspace_id, canonical_key)
@@ -94,6 +95,7 @@ class LocalGraphStore(GraphStore):
                     markings         TEXT NOT NULL DEFAULT '["INTERNAL"]',
                     properties       TEXT NOT NULL DEFAULT '{}',
                     timestamp        TEXT,
+                    review_status    TEXT NOT NULL DEFAULT 'auto',
                     evidence_count   INTEGER NOT NULL DEFAULT 1,
                     created_at       TEXT NOT NULL,
                     updated_at       TEXT NOT NULL
@@ -102,6 +104,37 @@ class LocalGraphStore(GraphStore):
                 CREATE INDEX IF NOT EXISTS idx_edges_ws_src ON edges(workspace_id, source_id);
                 CREATE INDEX IF NOT EXISTS idx_edges_ws_tgt ON edges(workspace_id, target_id);
                 CREATE INDEX IF NOT EXISTS idx_edges_ws_type ON edges(workspace_id, link_type);
+
+                CREATE TABLE IF NOT EXISTS er_candidates (
+                    candidate_id    TEXT PRIMARY KEY,
+                    workspace_id    TEXT NOT NULL,
+                    entity_a        TEXT NOT NULL,
+                    entity_b        TEXT NOT NULL,
+                    object_type     TEXT NOT NULL,
+                    name_a          TEXT NOT NULL,
+                    name_b          TEXT NOT NULL,
+                    score           REAL NOT NULL,
+                    band            TEXT NOT NULL,
+                    breakdown       TEXT NOT NULL,
+                    status          TEXT NOT NULL DEFAULT 'pending',
+                    created_at      TEXT NOT NULL,
+                    UNIQUE (workspace_id, entity_a, entity_b)
+                );
+
+                CREATE TABLE IF NOT EXISTS er_decisions (
+                    decision_id      TEXT PRIMARY KEY,
+                    workspace_id     TEXT NOT NULL,
+                    entity_a         TEXT NOT NULL,
+                    entity_b         TEXT NOT NULL,
+                    survivor_id      TEXT,
+                    absorbed_id      TEXT,
+                    decision         TEXT NOT NULL,
+                    score            REAL,
+                    reason           TEXT,
+                    repointed_edges  TEXT NOT NULL DEFAULT '[]',
+                    active           INTEGER NOT NULL DEFAULT 1,
+                    created_at       TEXT NOT NULL
+                );
 
                 CREATE TABLE IF NOT EXISTS provenance_refs (
                     prov_id           TEXT PRIMARY KEY,
@@ -154,6 +187,8 @@ class LocalGraphStore(GraphStore):
                 self._conn.execute(
                     f"DELETE FROM provenance_refs WHERE doc_id IN ({placeholders})", doc_ids
                 )
+            self._conn.execute("DELETE FROM er_candidates WHERE workspace_id = ?", (workspace_id,))
+            self._conn.execute("DELETE FROM er_decisions WHERE workspace_id = ?", (workspace_id,))
             self._conn.execute("DELETE FROM chunks WHERE workspace_id = ?", (workspace_id,))
             self._conn.execute("DELETE FROM edges WHERE workspace_id = ?", (workspace_id,))
             self._conn.execute("DELETE FROM entities WHERE workspace_id = ?", (workspace_id,))
@@ -354,6 +389,7 @@ class LocalGraphStore(GraphStore):
         markings: list[str],
         properties: dict[str, Any] | None = None,
         timestamp: str | None = None,
+        review_status: str = "auto",
     ) -> dict[str, Any]:
         now = utc_now_iso()
         props = properties or {}
@@ -391,8 +427,8 @@ class LocalGraphStore(GraphStore):
                     INSERT INTO edges (
                         edge_id, workspace_id, source_id, target_id, link_type,
                         discovery_method, confidence, directed, markings, properties,
-                        timestamp, evidence_count, created_at, updated_at
-                    ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 1, ?, ?)
+                        timestamp, review_status, evidence_count, created_at, updated_at
+                    ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 1, ?, ?)
                     """,
                     (
                         edge_id,
@@ -406,6 +442,7 @@ class LocalGraphStore(GraphStore):
                         json.dumps(sorted(set(markings))),
                         json.dumps(props),
                         timestamp,
+                        review_status,
                         now,
                         now,
                     ),
@@ -513,7 +550,7 @@ class LocalGraphStore(GraphStore):
     ) -> dict[str, Any]:
         q = query.strip().lower()
         with self._lock:
-            sql = "SELECT * FROM entities WHERE workspace_id = ?"
+            sql = "SELECT * FROM entities WHERE workspace_id = ? AND merged_into IS NULL"
             params: list[Any] = [workspace_id]
             if object_types:
                 placeholders = ",".join("?" for _ in object_types)
@@ -580,12 +617,12 @@ class LocalGraphStore(GraphStore):
     ) -> dict[str, Any]:
         with self._lock:
             e_rows = self._conn.execute(
-                "SELECT * FROM entities WHERE workspace_id = ?", (workspace_id,)
+                "SELECT * FROM entities WHERE workspace_id = ? AND merged_into IS NULL", (workspace_id,)
             ).fetchall()
             all_entities = {r["entity_id"]: self._row_to_entity(r) for r in e_rows}
 
             g_rows = self._conn.execute(
-                "SELECT * FROM edges WHERE workspace_id = ? AND confidence >= ?",
+                "SELECT * FROM edges WHERE workspace_id = ? AND confidence >= ? AND review_status != 'rejected'",
                 (workspace_id, float(min_confidence)),
             ).fetchall()
             all_edges = [self._row_to_edge(r) for r in g_rows]
@@ -720,10 +757,19 @@ class LocalGraphStore(GraphStore):
                 (workspace_id,),
             ).fetchone()["c"]
             entity_count = self._conn.execute(
-                "SELECT COUNT(*) AS c FROM entities WHERE workspace_id = ?", (workspace_id,)
+                "SELECT COUNT(*) AS c FROM entities WHERE workspace_id = ? AND merged_into IS NULL", (workspace_id,)
             ).fetchone()["c"]
             edge_count = self._conn.execute(
-                "SELECT COUNT(*) AS c FROM edges WHERE workspace_id = ?", (workspace_id,)
+                "SELECT COUNT(*) AS c FROM edges WHERE workspace_id = ? AND review_status != 'rejected'", (workspace_id,)
+            ).fetchone()["c"]
+            pending_er = self._conn.execute(
+                "SELECT COUNT(*) AS c FROM er_candidates WHERE workspace_id = ? AND status = 'pending'", (workspace_id,)
+            ).fetchone()["c"]
+            pending_inf = self._conn.execute(
+                "SELECT COUNT(*) AS c FROM edges WHERE workspace_id = ? AND review_status = 'inferred'", (workspace_id,)
+            ).fetchone()["c"]
+            active_merges = self._conn.execute(
+                "SELECT COUNT(*) AS c FROM er_decisions WHERE workspace_id = ? AND decision IN ('manual_merge','auto_merge') AND active = 1", (workspace_id,)
             ).fetchone()["c"]
             prov_count = self._conn.execute(
                 """
@@ -737,21 +783,21 @@ class LocalGraphStore(GraphStore):
             by_type = {
                 r["object_type"]: r["c"]
                 for r in self._conn.execute(
-                    "SELECT object_type, COUNT(*) AS c FROM entities WHERE workspace_id = ? GROUP BY object_type ORDER BY c DESC",
+                    "SELECT object_type, COUNT(*) AS c FROM entities WHERE workspace_id = ? AND merged_into IS NULL GROUP BY object_type ORDER BY c DESC",
                     (workspace_id,),
                 ).fetchall()
             }
             by_link = {
                 r["link_type"]: r["c"]
                 for r in self._conn.execute(
-                    "SELECT link_type, COUNT(*) AS c FROM edges WHERE workspace_id = ? GROUP BY link_type ORDER BY c DESC",
+                    "SELECT link_type, COUNT(*) AS c FROM edges WHERE workspace_id = ? AND review_status != 'rejected' GROUP BY link_type ORDER BY c DESC",
                     (workspace_id,),
                 ).fetchall()
             }
             by_method = {
                 r["discovery_method"]: r["c"]
                 for r in self._conn.execute(
-                    "SELECT discovery_method, COUNT(*) AS c FROM edges WHERE workspace_id = ? GROUP BY discovery_method ORDER BY c DESC",
+                    "SELECT discovery_method, COUNT(*) AS c FROM edges WHERE workspace_id = ? AND review_status != 'rejected' GROUP BY discovery_method ORDER BY c DESC",
                     (workspace_id,),
                 ).fetchall()
             }
@@ -780,6 +826,10 @@ class LocalGraphStore(GraphStore):
                 "edges": edge_count,
                 "provenance_refs": prov_count,
                 "cross_file_bridges": bridge_entities,
+                "review_pending": pending_er + pending_inf,
+                "pending_er": pending_er,
+                "pending_inferred_edges": pending_inf,
+                "active_merges": active_merges,
                 "entities_by_type": by_type,
                 "edges_by_type": by_link,
                 "edges_by_method": by_method,
@@ -877,6 +927,7 @@ class LocalGraphStore(GraphStore):
 
     @staticmethod
     def _row_to_entity(r: sqlite3.Row) -> dict[str, Any]:
+        keys = set(r.keys())
         return {
             "entity_id": r["entity_id"],
             "workspace_id": r["workspace_id"],
@@ -887,12 +938,14 @@ class LocalGraphStore(GraphStore):
             "markings": json.loads(r["markings"]),
             "timestamp": r["timestamp"],
             "geo": json.loads(r["geo_json"]) if r["geo_json"] else None,
+            "merged_into": r["merged_into"] if "merged_into" in keys else None,
             "created_at": r["created_at"],
             "updated_at": r["updated_at"],
         }
 
     @staticmethod
     def _row_to_edge(r: sqlite3.Row) -> dict[str, Any]:
+        keys = set(r.keys())
         return {
             "edge_id": r["edge_id"],
             "workspace_id": r["workspace_id"],
@@ -905,10 +958,349 @@ class LocalGraphStore(GraphStore):
             "markings": json.loads(r["markings"]),
             "properties": json.loads(r["properties"]),
             "timestamp": r["timestamp"],
+            "review_status": r["review_status"] if "review_status" in keys else "auto",
             "evidence_count": r["evidence_count"],
             "created_at": r["created_at"],
             "updated_at": r["updated_at"],
         }
+
+    # --- Phase 2: Entity Resolution, Reversible Merge Ledger & Review Queue ---
+
+    def get_do_not_merge_pairs(self, workspace_id: str) -> set[tuple[str, str]]:
+        with self._lock:
+            rows = self._conn.execute(
+                """
+                SELECT entity_a, entity_b FROM er_decisions
+                WHERE workspace_id = ? AND decision IN ('reject', 'split') AND active = 1
+                """,
+                (workspace_id,),
+            ).fetchall()
+            return {tuple(sorted((r["entity_a"], r["entity_b"]))) for r in rows}
+
+    def is_edge_rejected(self, edge_id: str) -> bool:
+        with self._lock:
+            row = self._conn.execute(
+                "SELECT review_status FROM edges WHERE edge_id = ?", (edge_id,)
+            ).fetchone()
+            return bool(row and row["review_status"] == "rejected")
+
+    def sync_er_candidates(self, workspace_id: str, candidates: list[dict[str, Any]]) -> int:
+        from packages.schemas.ir import new_id
+
+        added = 0
+        now = utc_now_iso()
+        with self._lock, self._conn:
+            for c in candidates:
+                a, b = sorted((c["entity_a"], c["entity_b"]))
+                existing = self._conn.execute(
+                    "SELECT status FROM er_candidates WHERE workspace_id = ? AND entity_a = ? AND entity_b = ?",
+                    (workspace_id, a, b),
+                ).fetchone()
+                if existing:
+                    if existing["status"] == "pending":
+                        self._conn.execute(
+                            """
+                            UPDATE er_candidates SET score = ?, band = ?, breakdown = ?
+                            WHERE workspace_id = ? AND entity_a = ? AND entity_b = ?
+                            """,
+                            (c["score"], c["band"], json.dumps(c["breakdown"]), workspace_id, a, b),
+                        )
+                    continue
+                self._conn.execute(
+                    """
+                    INSERT INTO er_candidates (
+                        candidate_id, workspace_id, entity_a, entity_b, object_type,
+                        name_a, name_b, score, band, breakdown, status, created_at
+                    ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 'pending', ?)
+                    """,
+                    (
+                        new_id("erc"),
+                        workspace_id,
+                        a,
+                        b,
+                        c["object_type"],
+                        c["name_a"],
+                        c["name_b"],
+                        c["score"],
+                        c["band"],
+                        json.dumps(c["breakdown"]),
+                        now,
+                    ),
+                )
+                added += 1
+        return added
+
+    def merge_entities(
+        self,
+        workspace_id: str,
+        entity_a: str,
+        entity_b: str,
+        *,
+        candidate_id: str | None = None,
+        reason: str = "Human-approved merge",
+        score: float | None = None,
+    ) -> dict[str, Any]:
+        """Reversibly merge entity_b (absorbed) into entity_a (survivor), preserving both records."""
+        from packages.schemas.ir import new_id
+
+        with self._lock, self._conn:
+            ea = self._conn.execute("SELECT * FROM entities WHERE entity_id = ?", (entity_a,)).fetchone()
+            eb = self._conn.execute("SELECT * FROM entities WHERE entity_id = ?", (entity_b,)).fetchone()
+            if not ea or not eb:
+                raise ValueError("Both entities must exist to merge.")
+            if ea["merged_into"] or eb["merged_into"]:
+                raise ValueError("One of the entities is already merged.")
+            if entity_a == entity_b:
+                raise ValueError("Cannot merge an entity with itself.")
+
+            # Pick survivor as longer / higher-quality display name
+            survivor, absorbed = (ea, eb) if len(ea["display_name"]) >= len(eb["display_name"]) else (eb, ea)
+            surv_id, abs_id = survivor["entity_id"], absorbed["entity_id"]
+            now = utc_now_iso()
+
+            # Track exact edge repoints so split/unmerge restores 100% cleanly!
+            repointed: list[dict[str, str]] = []
+            rel_edges = self._conn.execute(
+                "SELECT edge_id, source_id, target_id FROM edges WHERE workspace_id = ? AND (source_id = ? OR target_id = ?)",
+                (workspace_id, abs_id, abs_id),
+            ).fetchall()
+            for re_row in rel_edges:
+                old_s, old_t = re_row["source_id"], re_row["target_id"]
+                new_s = surv_id if old_s == abs_id else old_s
+                new_t = surv_id if old_t == abs_id else old_t
+                if new_s == new_t:
+                    continue
+                self._conn.execute(
+                    "UPDATE edges SET source_id = ?, target_id = ?, updated_at = ? WHERE edge_id = ?",
+                    (new_s, new_t, now, re_row["edge_id"]),
+                )
+                repointed.append({"edge_id": re_row["edge_id"], "old_source": old_s, "old_target": old_t})
+
+            # Propagate markings & aliases onto survivor
+            s_props = json.loads(survivor["properties"])
+            aliases = list(s_props.get("aliases", []))
+            if absorbed["display_name"] not in aliases and absorbed["display_name"] != survivor["display_name"]:
+                aliases.append(absorbed["display_name"])
+            s_props["aliases"] = aliases
+            merged_markings = sorted(set(json.loads(survivor["markings"])) | set(json.loads(absorbed["markings"])))
+            self._conn.execute(
+                "UPDATE entities SET properties = ?, markings = ?, updated_at = ? WHERE entity_id = ?",
+                (json.dumps(s_props), json.dumps(merged_markings), now, surv_id),
+            )
+            # Mark absorbed entity as merged (never deleted!)
+            self._conn.execute(
+                "UPDATE entities SET merged_into = ?, updated_at = ? WHERE entity_id = ?",
+                (surv_id, now, abs_id),
+            )
+
+            # Copy absorbed provenance onto survivor so 100% lineage is preserved
+            abs_provs = self._conn.execute(
+                "SELECT * FROM provenance_refs WHERE subject_kind = 'entity' AND subject_id = ?", (abs_id,)
+            ).fetchall()
+            for p in abs_provs:
+                self._conn.execute(
+                    """
+                    INSERT OR IGNORE INTO provenance_refs (
+                        prov_id, subject_kind, subject_id, property_key, doc_id, filename,
+                        sha256, locator, raw_snippet, extractor_version, confidence, created_at
+                    ) VALUES (?, 'entity', ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+                    """,
+                    (
+                        new_id("prv"), surv_id, p["property_key"], p["doc_id"], p["filename"],
+                        p["sha256"], p["locator"], p["raw_snippet"], p["extractor_version"],
+                        p["confidence"], now,
+                    ),
+                )
+
+            decision_id = new_id("dec")
+            pa, pb = sorted((entity_a, entity_b))
+            self._conn.execute(
+                """
+                INSERT INTO er_decisions (
+                    decision_id, workspace_id, entity_a, entity_b, survivor_id, absorbed_id,
+                    decision, score, reason, repointed_edges, active, created_at
+                ) VALUES (?, ?, ?, ?, ?, ?, 'manual_merge', ?, ?, ?, 1, ?)
+                """,
+                (decision_id, workspace_id, pa, pb, surv_id, abs_id, score, reason, json.dumps(repointed), now),
+            )
+            if candidate_id:
+                self._conn.execute("UPDATE er_candidates SET status = 'merged' WHERE candidate_id = ?", (candidate_id,))
+            else:
+                self._conn.execute(
+                    "UPDATE er_candidates SET status = 'merged' WHERE workspace_id = ? AND entity_a = ? AND entity_b = ?",
+                    (workspace_id, pa, pb),
+                )
+            return {
+                "decision_id": decision_id,
+                "survivor_id": surv_id,
+                "absorbed_id": abs_id,
+                "repointed_edges": len(repointed),
+            }
+
+    def split_decision(self, workspace_id: str, decision_id: str, reason: str = "Reversed by analyst") -> dict[str, Any]:
+        """Reversibly undo a merge and add a permanent do_not_merge constraint."""
+        from packages.schemas.ir import new_id
+
+        with self._lock, self._conn:
+            dec = self._conn.execute(
+                "SELECT * FROM er_decisions WHERE decision_id = ? AND workspace_id = ?",
+                (decision_id, workspace_id),
+            ).fetchone()
+            if not dec or dec["decision"] not in ("manual_merge", "auto_merge") or not dec["active"]:
+                raise ValueError("Active merge decision not found.")
+            now = utc_now_iso()
+            abs_id = dec["absorbed_id"]
+            repointed = json.loads(dec["repointed_edges"])
+            for item in repointed:
+                self._conn.execute(
+                    "UPDATE edges SET source_id = ?, target_id = ?, updated_at = ? WHERE edge_id = ?",
+                    (item["old_source"], item["old_target"], now, item["edge_id"]),
+                )
+            self._conn.execute("UPDATE entities SET merged_into = NULL, updated_at = ? WHERE entity_id = ?", (now, abs_id))
+            self._conn.execute("UPDATE er_decisions SET active = 0 WHERE decision_id = ?", (decision_id,))
+            # Store permanent negative constraint
+            neg_id = new_id("dec")
+            self._conn.execute(
+                """
+                INSERT INTO er_decisions (
+                    decision_id, workspace_id, entity_a, entity_b, decision, reason, active, created_at
+                ) VALUES (?, ?, ?, ?, 'split', ?, 1, ?)
+                """,
+                (neg_id, workspace_id, dec["entity_a"], dec["entity_b"], reason, now),
+            )
+            return {"status": "split", "restored_entity_id": abs_id, "restored_edges": len(repointed)}
+
+    def reject_er_candidate(self, workspace_id: str, candidate_id: str, reason: str = "Not the same entity") -> dict[str, Any]:
+        from packages.schemas.ir import new_id
+
+        with self._lock, self._conn:
+            c = self._conn.execute(
+                "SELECT * FROM er_candidates WHERE candidate_id = ? AND workspace_id = ?",
+                (candidate_id, workspace_id),
+            ).fetchone()
+            if not c:
+                raise ValueError("Candidate not found.")
+            now = utc_now_iso()
+            self._conn.execute("UPDATE er_candidates SET status = 'rejected' WHERE candidate_id = ?", (candidate_id,))
+            dec_id = new_id("dec")
+            self._conn.execute(
+                """
+                INSERT INTO er_decisions (
+                    decision_id, workspace_id, entity_a, entity_b, decision, score, reason, active, created_at
+                ) VALUES (?, ?, ?, ?, 'reject', ?, ?, 1, ?)
+                """,
+                (dec_id, workspace_id, c["entity_a"], c["entity_b"], c["score"], reason, now),
+            )
+            return {"status": "rejected", "decision_id": dec_id}
+
+    def review_edge(self, workspace_id: str, edge_id: str, status: str) -> dict[str, Any]:
+        if status not in ("verified", "rejected", "inferred"):
+            raise ValueError("Invalid edge review status.")
+        with self._lock, self._conn:
+            row = self._conn.execute(
+                "SELECT * FROM edges WHERE edge_id = ? AND workspace_id = ?", (edge_id, workspace_id)
+            ).fetchone()
+            if not row:
+                raise ValueError("Edge not found.")
+            new_conf = max(float(row["confidence"]), 0.98) if status == "verified" else float(row["confidence"])
+            self._conn.execute(
+                "UPDATE edges SET review_status = ?, confidence = ?, updated_at = ? WHERE edge_id = ?",
+                (status, new_conf, utc_now_iso(), edge_id),
+            )
+            updated = self._conn.execute("SELECT * FROM edges WHERE edge_id = ?", (edge_id,)).fetchone()
+            return self._row_to_edge(updated)
+
+    def get_review_queue(self, workspace_id: str) -> dict[str, Any]:
+        with self._lock:
+            er_rows = self._conn.execute(
+                """
+                SELECT * FROM er_candidates
+                WHERE workspace_id = ? AND status = 'pending'
+                ORDER BY score DESC
+                """,
+                (workspace_id,),
+            ).fetchall()
+            er_candidates = [
+                {
+                    "candidate_id": r["candidate_id"],
+                    "entity_a": r["entity_a"],
+                    "entity_b": r["entity_b"],
+                    "object_type": r["object_type"],
+                    "name_a": r["name_a"],
+                    "name_b": r["name_b"],
+                    "score": float(r["score"]),
+                    "band": r["band"],
+                    "breakdown": json.loads(r["breakdown"]),
+                    "created_at": r["created_at"],
+                }
+                for r in er_rows
+            ]
+
+            inf_rows = self._conn.execute(
+                """
+                SELECT g.*, a.display_name AS src_name, a.object_type AS src_type,
+                       b.display_name AS tgt_name, b.object_type AS tgt_type
+                FROM edges g
+                JOIN entities a ON a.entity_id = g.source_id
+                JOIN entities b ON b.entity_id = g.target_id
+                WHERE g.workspace_id = ? AND g.review_status = 'inferred'
+                ORDER BY g.confidence DESC
+                LIMIT 40
+                """,
+                (workspace_id,),
+            ).fetchall()
+            inferred_edges = []
+            for r in inf_rows:
+                prov = self.get_provenance("edge", r["edge_id"])
+                inferred_edges.append(
+                    {
+                        "edge_id": r["edge_id"],
+                        "source_id": r["source_id"],
+                        "target_id": r["target_id"],
+                        "src_name": r["src_name"],
+                        "src_type": r["src_type"],
+                        "tgt_name": r["tgt_name"],
+                        "tgt_type": r["tgt_type"],
+                        "link_type": r["link_type"],
+                        "discovery_method": r["discovery_method"],
+                        "confidence": float(r["confidence"]),
+                        "evidence": prov[:1],
+                    }
+                )
+
+            hist_rows = self._conn.execute(
+                """
+                SELECT d.*, a.display_name AS name_a, b.display_name AS name_b
+                FROM er_decisions d
+                LEFT JOIN entities a ON a.entity_id = d.entity_a
+                LEFT JOIN entities b ON b.entity_id = d.entity_b
+                WHERE d.workspace_id = ?
+                ORDER BY d.created_at DESC
+                LIMIT 30
+                """,
+                (workspace_id,),
+            ).fetchall()
+            history = [
+                {
+                    "decision_id": r["decision_id"],
+                    "entity_a": r["entity_a"],
+                    "entity_b": r["entity_b"],
+                    "name_a": r["name_a"] or r["entity_a"],
+                    "name_b": r["name_b"] or r["entity_b"],
+                    "decision": r["decision"],
+                    "score": float(r["score"]) if r["score"] is not None else None,
+                    "reason": r["reason"],
+                    "active": bool(r["active"]),
+                    "created_at": r["created_at"],
+                }
+                for r in hist_rows
+            ]
+            return {
+                "er_candidates": er_candidates,
+                "inferred_edges": inferred_edges,
+                "history": history,
+                "pending_total": len(er_candidates) + len(inferred_edges),
+            }
 
     @staticmethod
     def _row_to_prov(r: sqlite3.Row) -> dict[str, Any]:

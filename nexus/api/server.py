@@ -88,10 +88,12 @@ def create_app(config: NexusConfig | None = None) -> Flask:
             )
             results.append(res)
 
+        from nexus.linkers.cooccurrence import run_phase2_intelligence
         from nexus.linkers.identifier_pivot import run_cross_file_linking
 
         links_updated = run_cross_file_linking(store, cfg.workspace_id)
-        return jsonify({"results": results, "cross_links_updated": links_updated})
+        phase2 = run_phase2_intelligence(store, cfg.workspace_id)
+        return jsonify({"results": results, "cross_links_updated": links_updated, "phase2": phase2})
 
     @app.post("/api/load-golden")
     def load_golden() -> Any:
@@ -171,6 +173,70 @@ def create_app(config: NexusConfig | None = None) -> Flask:
             return jsonify({"error": "Provide both 'source' and 'target' entity IDs."}), 400
         max_hops = max(1, min(int(request.args.get("max_hops", "6")), 10))
         return jsonify(store.shortest_path(cfg.workspace_id, src, tgt, max_hops=max_hops))
+
+    @app.get("/api/review-queue")
+    def get_review_queue() -> Any:
+        return jsonify(store.get_review_queue(cfg.workspace_id))
+
+    @app.post("/api/review/er/merge")
+    def review_er_merge() -> Any:
+        body = request.get_json(force=True, silent=True) or {}
+        try:
+            res = store.merge_entities(
+                cfg.workspace_id,
+                body["entity_a"],
+                body["entity_b"],
+                candidate_id=body.get("candidate_id"),
+                reason=body.get("reason", "Human-approved merge"),
+                score=body.get("score"),
+            )
+            return jsonify({"status": "merged", **res, "stats": store.stats(cfg.workspace_id)})
+        except Exception as exc:
+            return jsonify({"error": str(exc)}), 400
+
+    @app.post("/api/review/er/reject")
+    def review_er_reject() -> Any:
+        body = request.get_json(force=True, silent=True) or {}
+        try:
+            res = store.reject_er_candidate(
+                cfg.workspace_id,
+                body["candidate_id"],
+                reason=body.get("reason", "Rejected by analyst"),
+            )
+            return jsonify({**res, "stats": store.stats(cfg.workspace_id)})
+        except Exception as exc:
+            return jsonify({"error": str(exc)}), 400
+
+    @app.post("/api/review/er/split")
+    def review_er_split() -> Any:
+        body = request.get_json(force=True, silent=True) or {}
+        try:
+            res = store.split_decision(
+                cfg.workspace_id,
+                body["decision_id"],
+                reason=body.get("reason", "Split/unmerged by analyst"),
+            )
+            return jsonify({**res, "stats": store.stats(cfg.workspace_id)})
+        except Exception as exc:
+            return jsonify({"error": str(exc)}), 400
+
+    @app.post("/api/review/edges/<edge_id>")
+    def review_edge(edge_id: str) -> Any:
+        body = request.get_json(force=True, silent=True) or {}
+        try:
+            edge = store.review_edge(cfg.workspace_id, edge_id, body.get("status", "verified"))
+            return jsonify({"edge": edge, "stats": store.stats(cfg.workspace_id)})
+        except Exception as exc:
+            return jsonify({"error": str(exc)}), 400
+
+    @app.post("/api/intelligence/run")
+    def run_intelligence() -> Any:
+        from nexus.linkers.cooccurrence import run_phase2_intelligence
+        from nexus.linkers.identifier_pivot import run_cross_file_linking
+
+        links_updated = run_cross_file_linking(store, cfg.workspace_id)
+        report = run_phase2_intelligence(store, cfg.workspace_id)
+        return jsonify({"cross_links_updated": links_updated, "phase2": report, "stats": store.stats(cfg.workspace_id)})
 
     @app.get("/api/export/graphml")
     def export_graphml() -> Response:

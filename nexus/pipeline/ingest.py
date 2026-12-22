@@ -8,6 +8,7 @@ from typing import Any
 from nexus.config import NexusConfig
 from nexus.extractors.deterministic import extract_identifiers
 from nexus.extractors.schema_mapper import map_chunk_to_mentions
+from nexus.linkers.cooccurrence import run_phase2_intelligence
 from nexus.linkers.identifier_pivot import run_cross_file_linking
 from nexus.parsers.registry import ParserRegistry, detect_mime_and_ext
 from nexus.storage.bronze import LocalBronzeStore
@@ -230,8 +231,10 @@ class IngestionPipeline:
             self.store.upsert_document(doc)
 
             linked_count = 0
+            phase2_report: dict[str, Any] = {}
             if run_linker:
                 linked_count = run_cross_file_linking(self.store, ws)
+                phase2_report = run_phase2_intelligence(self.store, ws)
 
             return {
                 "status": "indexed",
@@ -241,6 +244,7 @@ class IngestionPipeline:
                 "entities": len(seen_entities),
                 "edges": len(seen_edges),
                 "cross_links_updated": linked_count,
+                "phase2": phase2_report,
                 "document": doc.to_dict(),
             }
         except Exception as exc:
@@ -265,6 +269,7 @@ class IngestionPipeline:
                 path.name, path.read_bytes(), workspace_id=ws, run_linker=False
             )
             results.append(res)
-        # Single cross-file link pass after entire batch is loaded
+        # Single cross-file link + Phase 2 intelligence pass after entire batch is loaded
         run_cross_file_linking(self.store, ws)
+        run_phase2_intelligence(self.store, ws)
         return results

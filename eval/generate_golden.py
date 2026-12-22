@@ -251,6 +251,27 @@ def generate(out_dir: Path | None = None) -> Path:
         encoding="utf-8",
     )
 
+    # 8. CSV (Phase 2): Intentional fuzzy near-duplicates for Human-in-the-Loop ER Review Queue
+    (base / "partners.csv").write_text(
+        "\n".join([
+            "full_name,company,role,phone,city,date",
+            "Elena V. Vance,Acme Logistcs LLC,Advisor,+1 (415) 555-0199,San Francisco,2026-05-01",
+            "M. Sterling,Meridian Holding Inc,Board Member,+1-212-555-0144,New York,2026-05-02",
+            "Priya Nair,Kestrel Fright Ltd,Operations Lead,+1 (415) 555-0199,Singapore,2026-05-03",
+        ]),
+        encoding="utf-8",
+    )
+
+    # 9. TXT (Phase 2): Unstructured prose with verifiable predicate relations & co-occurrence
+    (base / "audit_memo.txt").write_text(
+        "Special Audit Memorandum (2026-05-05)\n\n"
+        "Internal filings indicate Elena Vance serves as director of Acme Logistics Corp "
+        "and Marcus Sterling coordinated directly with Priya Nair prior to invoice settlement.\n\n"
+        "Separately, Helios Offshore Holdings Ltd controls CY17002001280000001200527600, while "
+        "David Chen and Northstar Systems Corp appear only in supporting gateway logs.\n",
+        encoding="utf-8",
+    )
+
     ground_truth = {
         "version": "1.0",
         "formats": ["csv", "xlsx", "json", "jsonl", "pdf", "docx", "txt"],

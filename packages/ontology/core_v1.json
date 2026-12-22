@@ -87,6 +87,8 @@
     {"name": "ASSOCIATED_WITH", "label": "Associated With", "directed": false, "description": "Explicit structured association or foreign key."},
     {"name": "LINKED_VIA_IDENTIFIER", "label": "Shared Identifier", "directed": false, "description": "Two records/entities pivot across the same normalized strong ID."},
     {"name": "MENTIONED_IN", "label": "Mentioned In", "directed": true, "description": "Entity extracted directly from a source document."},
+    {"name": "DIRECTOR_OF", "label": "Director Of", "directed": true, "description": "Executive or board leadership extracted from evidence."},
+    {"name": "CO_OCCURS_WITH", "label": "Co-Occurs With", "directed": false, "description": "Entities appearing together in the same unstructured evidence window."},
     {"name": "RELATED_RECORD", "label": "Related Record", "directed": false, "description": "Parent-child or cross-table reference."}
   ]
 }

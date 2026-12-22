@@ -39,12 +39,12 @@ class TestNexusPhase1(unittest.TestCase):
 
     def test_all_7_formats_and_100pct_provenance(self) -> None:
         res = self.ctx["pipeline"].ingest_directory(self.golden_dir, workspace_id="test_ws")
-        self.assertEqual(len(res), 7)
+        self.assertEqual(len(res), 9)
         for r in res:
             self.assertEqual(r["status"], "indexed", f"Failed ingest for {r['filename']}: {r.get('error')}")
 
         stats = self.ctx["store"].stats("test_ws")
-        self.assertEqual(stats["documents_indexed"], 7)
+        self.assertEqual(stats["documents_indexed"], 9)
         self.assertEqual(stats["documents_failed"], 0)
         self.assertGreaterEqual(stats["cross_file_bridges"], 8)
 
@@ -117,7 +117,7 @@ class TestNexusPhase1(unittest.TestCase):
         lg = self.client.post("/api/load-golden")
         self.assertEqual(lg.status_code, 200)
         stats = lg.get_json()["stats"]
-        self.assertEqual(stats["documents_indexed"], 7)
+        self.assertEqual(stats["documents_indexed"], 9)
 
         # Upload a brand new file via multipart
         up = self.client.post(
