@@ -24,7 +24,9 @@ class NexusConfig:
 
     @classmethod
     def from_env(cls, root: Path | None = None) -> "NexusConfig":
-        base = Path(os.getenv("NEXUS_DATA_DIR", str((root or Path.cwd()) / "data")))
+        # Vercel serverless functions have a read-only filesystem except /tmp
+        default_data_dir = "/tmp/nexus_data" if os.getenv("VERCEL") else str((root or Path.cwd()) / "data")
+        base = Path(os.getenv("NEXUS_DATA_DIR", default_data_dir))
         return cls(
             backend=os.getenv("NEXUS_BACKEND", "local").lower(),
             data_dir=base,
